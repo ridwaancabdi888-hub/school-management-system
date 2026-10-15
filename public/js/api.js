@@ -75,17 +75,25 @@ function badge(text, cls) {
 }
 
 // ---- Modal --------------------------------------------------------------------
+let modalSequence = 0;
+
 function openModal({ title, bodyHtml, wide = false, onMount }) {
+  const titleId = `modal-title-${++modalSequence}`;
   const backdrop = h(`<div class="modal-backdrop">
-    <div class="modal ${wide ? 'wide' : ''}">
-      <div class="modal-header"><h3>${escapeHtml(title)}</h3><button class="modal-close" aria-label="Close">&times;</button></div>
+    <div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="${titleId}" tabindex="-1">
+      <div class="modal-header"><h3 id="${titleId}">${escapeHtml(title)}</h3><button type="button" class="modal-close" aria-label="Close">&times;</button></div>
       <div class="modal-body">${bodyHtml}</div>
     </div>
   </div>`);
   document.body.appendChild(backdrop);
-  const close = () => backdrop.remove();
-  backdrop.querySelector('.modal-close').addEventListener('click', close);
-  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+  const dialog = backdrop.querySelector('.modal');
+  const controller = ModalA11y.createDialogController({
+    backdrop,
+    dialog,
+    closeButton: backdrop.querySelector('.modal-close'),
+    onClose: () => backdrop.remove()
+  });
+  const close = controller.close;
   if (onMount) onMount(backdrop.querySelector('.modal-body'), close);
   return close;
 }
