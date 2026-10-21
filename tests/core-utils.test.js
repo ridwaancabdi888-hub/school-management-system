@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { asyncHandler } = require('../utils/asyncHandler');
-const { toCsv, sendCsv } = require('../utils/csv');
+const { protectSpreadsheetCell, toCsv, sendCsv } = require('../utils/csv');
 const { notFound, errorHandler } = require('../middleware/errorHandler');
 const { requireSchoolContext } = require('../middleware/tenant');
 
@@ -87,6 +87,32 @@ test('toCsv escapes commas, quotes, newlines, and empty values', () => {
   assert.equal(
     toCsv(rows, columns),
     'Student Name,Notes\nAmina,"Said ""hello"", then left\nearly"\nAbdi,'
+  );
+});
+
+test('protectSpreadsheetCell neutralizes formula-like strings only', () => {
+  assert.equal(protectSpreadsheetCell('=2+2'), "'=2+2");
+  assert.equal(protectSpreadsheetCell('+252 61 234 5678'), "'+252 61 234 5678");
+  assert.equal(protectSpreadsheetCell('  @SUM(A1:A2)'), "'  @SUM(A1:A2)");
+  assert.equal(protectSpreadsheetCell('-cmd'), "'-cmd");
+  assert.equal(protectSpreadsheetCell('Amina'), 'Amina');
+  assert.equal(protectSpreadsheetCell(-25), -25);
+  assert.equal(protectSpreadsheetCell(null), null);
+});
+
+test('toCsv emits formula-like text safely while preserving numeric values', () => {
+  const columns = [
+    { key: 'name', label: 'Name' },
+    { key: 'phone', label: 'Phone' },
+    { key: 'balance', label: 'Balance' },
+  ];
+
+  assert.equal(
+    toCsv(
+      [{ name: '=HYPERLINK("https://example.com")', phone: '+252612345678', balance: -25 }],
+      columns
+    ),
+    'Name,Phone,Balance\n"\'=HYPERLINK(""https://example.com"")",\'+252612345678,-25'
   );
 });
 
