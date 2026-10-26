@@ -1,4 +1,5 @@
 async function renderTeachers(content) {
+  const teacherRequests = LatestRequest.createRunner();
   content.innerHTML = `
     <div class="section-header"><h2>Teachers</h2><button class="btn" id="add-teacher-btn">+ Add Teacher</button></div>
     <div class="toolbar"><input id="t-search" placeholder="Search by name..."></div>
@@ -6,7 +7,9 @@ async function renderTeachers(content) {
   `;
   const load = async () => {
     const search = content.querySelector('#t-search').value;
-    const { teachers } = await api(`/teachers${search ? '?search=' + encodeURIComponent(search) : ''}`);
+    const result = await teacherRequests.run(() => api(`/teachers${search ? '?search=' + encodeURIComponent(search) : ''}`));
+    if (!result.accepted) return;
+    const { teachers } = result.value;
     content.querySelector('#teachers-table').innerHTML = `
       <div class="table-wrap"><table>
         <thead><tr><th></th><th>Name</th><th>Username</th><th>Email</th><th>Phone</th><th>Joining Date</th><th>Status</th><th>Actions</th></tr></thead>

@@ -1,4 +1,5 @@
 let STUDENTS_STATE = { search: '', classId: '', sectionId: '', status: '', page: 1 };
+const STUDENT_REQUESTS = LatestRequest.createRunner();
 
 async function renderStudents(content) {
   const classes = await fetchClasses();
@@ -62,7 +63,9 @@ async function loadStudentsTable(content) {
   if (STUDENTS_STATE.sectionId) params.set('sectionId', STUDENTS_STATE.sectionId);
   if (STUDENTS_STATE.status) params.set('status', STUDENTS_STATE.status);
   params.set('page', STUDENTS_STATE.page);
-  const { students, total, pageSize } = await api(`/students?${params}`);
+  const result = await STUDENT_REQUESTS.run(() => api(`/students?${params}`));
+  if (!result.accepted) return;
+  const { students, total, pageSize } = result.value;
 
   table.innerHTML = `
     <div class="table-wrap">
