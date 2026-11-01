@@ -1,3 +1,24 @@
+async function readApiPayload(response) {
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    return { data: await response.text(), valid: true };
+  }
+
+  try {
+    return { data: await response.json(), valid: true };
+  } catch {
+    return { data: null, valid: false };
+  }
+}
+
+function getApiErrorMessage(data) {
+  if (data && typeof data === 'object' && !Array.isArray(data) && typeof data.error === 'string') {
+    const message = data.error.trim();
+    if (message) return message;
+  }
+  return 'Something went wrong';
+}
+
 // Thin fetch wrapper shared by every portal. Cookies (the JWT) are sent
 // automatically because everything is same-origin.
 async function api(path, { method = 'GET', body, isForm = false } = {}) {
@@ -20,13 +41,12 @@ async function api(path, { method = 'GET', body, isForm = false } = {}) {
     }
     throw new Error('Not authenticated');
   }
-  const contentType = res.headers.get('content-type') || '';
-  const data = contentType.includes('application/json') ? await res.json() : await res.text();
+  const payload = await readApiPayload(res);
   if (!res.ok) {
-    const message = (data && data.error) || 'Something went wrong';
-    throw new Error(message);
+    throw new Error(getApiErrorMessage(payload.data));
   }
-  return data;
+  if (!payload.valid) throw new Error('The server returned an invalid response');
+  return payload.data;
 }
 
 function apiDownloadUrl(path) {
@@ -132,4 +152,8 @@ function roleHome(role) {
     accountant: '/accountant/',
     staff: '/school-admin/'
   }[role] || '/login/';
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { getApiErrorMessage, readApiPayload };
 }
