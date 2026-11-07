@@ -104,6 +104,7 @@ small.hint{display:block;color:var(--text-muted);margin-top:4px;font-size:12px}
 .sidebar-backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:35}
 
 @media (max-width:900px){
+  body.sidebar-open{overflow:hidden}
   .sidebar{transform:translateX(-100%)}
   .sidebar.open{transform:translateX(0)}
   .main{margin-left:0}
