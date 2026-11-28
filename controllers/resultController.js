@@ -1,16 +1,6 @@
 const db = require('../config/db');
 const { renderReportCardPdf } = require('../utils/pdf');
-
-function computeGrade(pct) {
-  if (pct == null) return null;
-  if (pct >= 90) return 'A+';
-  if (pct >= 80) return 'A';
-  if (pct >= 70) return 'B';
-  if (pct >= 60) return 'C';
-  if (pct >= 50) return 'D';
-  if (pct >= 40) return 'E';
-  return 'F';
-}
+const { computeGrade, subjectGrade, entryStudentIds, validateMarkEntries } = require('../utils/marks');
 
 // Marksheet for one class/exam so a teacher can enter marks for every student at once.
 async function getMarksheet(req, res) {
@@ -41,6 +31,9 @@ async function getMarksheet(req, res) {
 }
 
 // Bulk save marks: [{studentId, examSubjectId, marks, comment}]
+// The whole submission is validated against this exam's subjects first, so
+// out-of-range or non-numeric marks (or a subject from another exam) are
+// rejected with a 400 instead of being stored or failing halfway with a 500.
 async function saveMarks(req, res) {
   const { examId } = req.params;
   const { entries } = req.body;
@@ -49,22 +42,42 @@ async function saveMarks(req, res) {
   const [exam] = await db.query('SELECT id FROM exams WHERE id = ? AND school_id = ?', [examId, req.schoolId]);
   if (!exam[0]) return res.status(404).json({ error: 'Exam not found' });
 
+  const [examSubjects] = await db.query(
+    `SELECT es.id, es.max_marks, sub.name AS subject_name
+     FROM exam_subjects es JOIN subjects sub ON sub.id = es.subject_id
+     WHERE es.exam_id = ? AND es.school_id = ?`,
+    [examId, req.schoolId]
+  );
+
+  // One lookup for every student in the submission instead of one per entry.
+  // Entries for students outside this school are skipped, as before.
+  const studentIds = entryStudentIds(entries);
+  const [students] = studentIds.length
+    ? await db.query('SELECT id, first_name, last_name FROM students WHERE school_id = ? AND id = ANY(?::int[])', [req.schoolId, studentIds])
+    : [[]];
+  const studentNames = new Map(students.map(s => [Number(s.id), [s.first_name, s.last_name].filter(Boolean).join(' ')]));
+
+  const { rows, errors } = validateMarkEntries(entries, examSubjects, studentNames);
+  if (errors.length) {
+    const more = errors.length > 1 ? ` (and ${errors.length - 1} more)` : '';
+    return res.status(400).json({ error: `${errors[0].message}${more}`, errors });
+  }
+  const toSave = rows.filter(r => studentNames.has(r.studentId));
+  if (!toSave.length) return res.json({ ok: true, saved: 0 });
+
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
-    for (const e of entries) {
-      if (!e.studentId || !e.examSubjectId) continue;
-      const [student] = await conn.query('SELECT id FROM students WHERE id = ? AND school_id = ?', [e.studentId, req.schoolId]);
-      if (!student[0]) continue;
+    for (const r of toSave) {
       await conn.query(
         `INSERT INTO results (school_id, exam_id, student_id, exam_subject_id, marks_obtained, teacher_comment, entered_by)
          VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (exam_id, student_id, exam_subject_id) DO UPDATE SET marks_obtained = EXCLUDED.marks_obtained, teacher_comment = EXCLUDED.teacher_comment, entered_by = EXCLUDED.entered_by`,
-        [req.schoolId, examId, e.studentId, e.examSubjectId, e.marks === '' || e.marks == null ? null : e.marks, e.comment || null, req.user.id]
+        [req.schoolId, examId, r.studentId, r.examSubjectId, r.marks, r.comment, req.user.id]
       );
     }
     await conn.commit();
-    res.json({ ok: true });
+    res.json({ ok: true, saved: toSave.length });
   } catch (err) {
     await conn.rollback();
     throw err;
@@ -115,7 +128,7 @@ async function getReportCard(req, res) {
     school,
     exam: exam[0],
     student: student[0],
-    subjects: rows.map(r => ({ ...r, grade: computeGrade(r.max_marks ? (r.marks_obtained / r.max_marks) * 100 : null) })),
+    subjects: rows.map(r => ({ ...r, grade: subjectGrade(r.marks_obtained, r.max_marks) })),
     totalMax,
     totalObtained,
     average: pct == null ? null : Math.round(pct * 100) / 100,
@@ -164,7 +177,7 @@ async function buildReportCard(schoolId, examId, studentId) {
     school,
     exam: exam[0],
     student: student[0],
-    subjects: rows.map(r => ({ ...r, grade: computeGrade(r.max_marks ? (r.marks_obtained / r.max_marks) * 100 : null) })),
+    subjects: rows.map(r => ({ ...r, grade: subjectGrade(r.marks_obtained, r.max_marks) })),
     totalMax,
     totalObtained,
     average: pct == null ? null : Math.round(pct * 100) / 100,

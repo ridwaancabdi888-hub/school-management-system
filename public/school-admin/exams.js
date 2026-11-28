@@ -85,7 +85,7 @@ async function openMarksheet(examId, onDone) {
           <td>${escapeHtml(st.first_name)} ${escapeHtml(st.last_name || '')}</td>
           ${subjects.map(s => {
             const existing = marks[`${st.id}-${s.exam_subject_id}`];
-            return `<td><input type="number" style="width:80px" data-student="${st.id}" data-examsubject="${s.exam_subject_id}" value="${existing && existing.marks_obtained != null ? existing.marks_obtained : ''}"></td>`;
+            return `<td><input type="number" min="0" max="${s.max_marks}" step="any" style="width:80px" data-student="${st.id}" data-examsubject="${s.exam_subject_id}" value="${existing && existing.marks_obtained != null ? existing.marks_obtained : ''}"></td>`;
           }).join('')}
         </tr>`).join('') || `<tr class="empty-row"><td colspan="${subjects.length + 1}">No students in this class</td></tr>`}</tbody></table>
       </div>
@@ -97,10 +97,14 @@ async function openMarksheet(examId, onDone) {
     onMount: (body, close) => {
       body.querySelector('#save-marks').addEventListener('click', async () => {
         const inputs = body.querySelectorAll('input[data-student]');
+        const invalid = Array.from(inputs).find(inp => !inp.checkValidity());
+        if (invalid) { invalid.reportValidity(); return; }
         const entries = Array.from(inputs).map(inp => ({ studentId: inp.dataset.student, examSubjectId: inp.dataset.examsubject, marks: inp.value }));
-        await api(`/results/exam/${examId}/marks`, { method: 'POST', body: { entries } });
-        toast('Marks saved', 'success');
-        onDone();
+        try {
+          await api(`/results/exam/${examId}/marks`, { method: 'POST', body: { entries } });
+          toast('Marks saved', 'success');
+          onDone();
+        } catch (err) { toast(err.message, 'error'); }
       });
       body.querySelector('#view-report-cards').addEventListener('click', (e) => {
         e.preventDefault();

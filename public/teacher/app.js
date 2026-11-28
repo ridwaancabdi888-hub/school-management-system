@@ -124,15 +124,19 @@ async function renderMarksEntry(content) {
       <tbody>${students.map(st => `<tr><td>${escapeHtml(st.first_name)} ${escapeHtml(st.last_name || '')}</td>
         ${subjects.map(s => {
           const existing = marks[`${st.id}-${s.exam_subject_id}`];
-          return `<td><input type="number" style="width:80px" data-student="${st.id}" data-examsubject="${s.exam_subject_id}" value="${existing && existing.marks_obtained != null ? existing.marks_obtained : ''}"></td>`;
+          return `<td><input type="number" min="0" max="${s.max_marks}" step="any" style="width:80px" data-student="${st.id}" data-examsubject="${s.exam_subject_id}" value="${existing && existing.marks_obtained != null ? existing.marks_obtained : ''}"></td>`;
         }).join('')}</tr>`).join('') || `<tr class="empty-row"><td colspan="${subjects.length + 1}">No students</td></tr>`}</tbody></table></div>
       <div class="btn-row" style="margin-top:12px"><button class="btn" id="save-marks">Save Marks</button></div>
     `;
     content.querySelector('#save-marks').addEventListener('click', async () => {
       const inputs = content.querySelectorAll('input[data-student]');
+      const invalid = Array.from(inputs).find(inp => !inp.checkValidity());
+      if (invalid) { invalid.reportValidity(); return; }
       const entries = Array.from(inputs).map(inp => ({ studentId: inp.dataset.student, examSubjectId: inp.dataset.examsubject, marks: inp.value }));
-      await api(`/results/exam/${examId}/marks`, { method: 'POST', body: { entries } });
-      toast('Marks saved', 'success');
+      try {
+        await api(`/results/exam/${examId}/marks`, { method: 'POST', body: { entries } });
+        toast('Marks saved', 'success');
+      } catch (err) { toast(err.message, 'error'); }
     });
   });
 }
