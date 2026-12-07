@@ -75,7 +75,7 @@ function openPaymentForm(onDone) {
       <form id="f">
         <div id="student-picker"></div>
         <div class="form-grid">
-          <div class="field"><label>Amount *</label><input type="number" step="0.01" name="amount" required></div>
+          <div class="field"><label>Amount *</label><input type="number" step="0.01" min="0.01" name="amount" required></div>
           <div class="field"><label>Payment Date *</label><input type="date" name="paymentDate" value="${new Date().toISOString().slice(0,10)}" required></div>
           <div class="field"><label>Method</label><select name="method">
             <option value="cash">Cash</option><option value="card">Card</option><option value="bank_transfer">Bank Transfer</option><option value="mobile_money">Mobile Money</option><option value="other">Other</option>

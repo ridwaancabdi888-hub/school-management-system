@@ -40,8 +40,10 @@ function renderFeeTypesPanel(panel, feeTypes) {
       onMount: (body, close) => body.querySelector('#f').addEventListener('submit', async (e) => {
         e.preventDefault();
         const payload = Object.fromEntries(new FormData(e.target).entries());
-        await api('/fees/types', { method: 'POST', body: payload });
-        close(); toast('Fee type added', 'success'); renderFees(document.getElementById('content'));
+        try {
+          await api('/fees/types', { method: 'POST', body: payload });
+          close(); toast('Fee type added', 'success'); renderFees(document.getElementById('content'));
+        } catch (err) { toast(err.message, 'error'); }
       })
     });
   });
@@ -53,7 +55,7 @@ function renderAssignFeePanel(panel, classes, feeTypes) {
     <form id="bulk-form" class="form-grid">
       <div class="field"><label>Class *</label><select name="classId" required><option value="">Select</option>${classes.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Fee Type *</label><select name="feeTypeId" required><option value="">Select</option>${feeTypes.map(f => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join('')}</select></div>
-      <div class="field"><label>Amount Required *</label><input type="number" step="0.01" name="amountRequired" required></div>
+      <div class="field"><label>Amount Required *</label><input type="number" step="0.01" min="0.01" name="amountRequired" required></div>
       <div class="field"><label>Due Date</label><input type="date" name="dueDate"></div>
       <div class="field" style="align-self:end"><button class="btn" type="submit">Assign to Class</button></div>
     </form>
@@ -62,8 +64,17 @@ function renderAssignFeePanel(panel, classes, feeTypes) {
   panel.querySelector('#bulk-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const payload = Object.fromEntries(new FormData(e.target).entries());
-    const result = await api('/fees/assign-class', { method: 'POST', body: payload });
-    panel.querySelector('#bulk-result').innerHTML = `<p class="text-success">Fee assigned to ${result.assigned} students.</p>`;
+    const button = e.target.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await api('/fees/assign-class', { method: 'POST', body: payload });
+      const skipped = result.skipped ? ` ${result.skipped} already had this fee (same year and due date) and were skipped.` : '';
+      panel.querySelector('#bulk-result').innerHTML = `<p class="text-success">Fee assigned to ${result.assigned} students.${skipped}</p>`;
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
   });
 }
 

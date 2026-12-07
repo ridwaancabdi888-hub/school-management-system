@@ -112,15 +112,20 @@ test('entryStudentIds collects unique positive integer ids only', () => {
 
 // ---- saveMarks controller, with the database layer stubbed -----------------
 
+// CI runs `npm test` without installing dependencies, so the database layer
+// (pg) and the PDF helper (pdfkit) are both replaced with stubs here.
 function loadControllerWithDb(fakeDb) {
   const dbPath = path.join(__dirname, '..', 'config', 'db.js');
+  const pdfPath = path.join(__dirname, '..', 'utils', 'pdf.js');
   const ctrlPath = path.join(__dirname, '..', 'controllers', 'resultController.js');
   delete require.cache[ctrlPath];
   require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: fakeDb };
+  require.cache[pdfPath] = { id: pdfPath, filename: pdfPath, loaded: true, exports: {} };
   try {
     return require(ctrlPath);
   } finally {
     delete require.cache[dbPath];
+    delete require.cache[pdfPath];
     delete require.cache[ctrlPath];
   }
 }

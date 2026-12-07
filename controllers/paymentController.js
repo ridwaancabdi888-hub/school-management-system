@@ -1,25 +1,33 @@
 const db = require('../config/db');
 const { renderReceiptPdf } = require('../utils/pdf');
+const { validatePayment, sendValidationError } = require('../utils/fees');
 
 function generateReceiptNo() {
   return `RCPT-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`;
 }
 
 async function recordPayment(req, res) {
-  const { studentId, studentFeeId, amount, paymentDate, method, notes } = req.body;
-  if (!studentId || !amount || !paymentDate) {
-    return res.status(400).json({ error: 'studentId, amount and paymentDate are required' });
-  }
+  const check = validatePayment(req.body);
+  if (check.errors) return sendValidationError(res, check.errors);
+  const { studentId, studentFeeId, amount, paymentDate, method, notes } = check.value;
+
   const [student] = await db.query('SELECT id FROM students WHERE id = ? AND school_id = ?', [studentId, req.schoolId]);
   if (!student[0]) return res.status(404).json({ error: 'Student not found' });
 
-  const validMethods = ['cash', 'card', 'bank_transfer', 'mobile_money', 'other'];
-  const receiptNo = generateReceiptNo();
+  // A payment may only settle a fee charged to this same student in this school.
+  if (studentFeeId) {
+    const [fee] = await db.query(
+      'SELECT id FROM student_fees WHERE id = ? AND student_id = ? AND school_id = ?',
+      [studentFeeId, studentId, req.schoolId]
+    );
+    if (!fee[0]) return res.status(400).json({ error: 'studentFeeId does not belong to this student' });
+  }
 
+  const receiptNo = generateReceiptNo();
   const [result] = await db.query(
     `INSERT INTO payments (school_id, student_id, student_fee_id, amount, payment_date, method, receipt_no, recorded_by, notes)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [req.schoolId, studentId, studentFeeId || null, amount, paymentDate, validMethods.includes(method) ? method : 'cash', receiptNo, req.user.id, notes || null]
+    [req.schoolId, studentId, studentFeeId, amount, paymentDate, method, receiptNo, req.user.id, notes]
   );
   res.status(201).json({ id: result.insertId, receiptNo });
 }

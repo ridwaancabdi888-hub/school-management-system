@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { validateFinanceRecord, sendValidationError } = require('../utils/fees');
 
 async function listRecords(req, res) {
   const { type, from, to } = req.query;
@@ -16,14 +17,13 @@ async function listRecords(req, res) {
 }
 
 async function createRecord(req, res) {
-  const { type, category, amount, recordDate, notes } = req.body;
-  if (!['income', 'expense'].includes(type) || !category || !amount || !recordDate) {
-    return res.status(400).json({ error: 'type, category, amount and recordDate are required' });
-  }
+  const check = validateFinanceRecord(req.body);
+  if (check.errors) return sendValidationError(res, check.errors);
+  const { type, category, amount, recordDate, notes } = check.value;
   const [result] = await db.query(
     `INSERT INTO finance_records (school_id, type, category, amount, record_date, notes, recorded_by)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [req.schoolId, type, category, amount, recordDate, notes || null, req.user.id]
+    [req.schoolId, type, category, amount, recordDate, notes, req.user.id]
   );
   res.status(201).json({ id: result.insertId });
 }

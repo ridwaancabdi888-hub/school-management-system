@@ -62,7 +62,7 @@ async function renderFees(content) {
     <form id="bulk-form" class="form-grid">
       <div class="field"><label>Class *</label><select name="classId" required><option value="">Select</option>${classes.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Fee Type *</label><select name="feeTypeId" required><option value="">Select</option>${feeTypes.map(f => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join('')}</select></div>
-      <div class="field"><label>Amount *</label><input type="number" step="0.01" name="amountRequired" required></div>
+      <div class="field"><label>Amount *</label><input type="number" step="0.01" min="0.01" name="amountRequired" required></div>
       <div class="field"><label>Due Date</label><input type="date" name="dueDate"></div>
       <div class="field" style="align-self:end"><button class="btn" type="submit">Assign</button></div>
     </form>
@@ -71,8 +71,17 @@ async function renderFees(content) {
   content.querySelector('#bulk-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const payload = Object.fromEntries(new FormData(e.target).entries());
-    const result = await api('/fees/assign-class', { method: 'POST', body: payload });
-    content.querySelector('#bulk-result').innerHTML = `<p class="text-success">Assigned to ${result.assigned} students.</p>`;
+    const button = e.target.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await api('/fees/assign-class', { method: 'POST', body: payload });
+      const skipped = result.skipped ? ` ${result.skipped} already had this fee (same year and due date) and were skipped.` : '';
+      content.querySelector('#bulk-result').innerHTML = `<p class="text-success">Assigned to ${result.assigned} students.${skipped}</p>`;
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
   });
 
   const loadOutstanding = async () => {
@@ -152,7 +161,7 @@ async function renderPayments(content) {
       title: 'Record Payment',
       bodyHtml: `<form id="f"><div id="sp"></div>
         <div class="form-grid">
-          <div class="field"><label>Amount *</label><input type="number" step="0.01" name="amount" required></div>
+          <div class="field"><label>Amount *</label><input type="number" step="0.01" min="0.01" name="amount" required></div>
           <div class="field"><label>Date *</label><input type="date" name="paymentDate" value="${new Date().toISOString().slice(0,10)}" required></div>
           <div class="field"><label>Method</label><select name="method"><option value="cash">Cash</option><option value="card">Card</option><option value="bank_transfer">Bank Transfer</option><option value="mobile_money">Mobile Money</option><option value="other">Other</option></select></div>
         </div>
@@ -211,7 +220,7 @@ async function renderFinance(content) {
         <div class="form-grid">
           <div class="field"><label>Type *</label><select name="type" required><option value="income">Income</option><option value="expense">Expense</option></select></div>
           <div class="field"><label>Category *</label><input name="category" required></div>
-          <div class="field"><label>Amount *</label><input type="number" step="0.01" name="amount" required></div>
+          <div class="field"><label>Amount *</label><input type="number" step="0.01" min="0.01" name="amount" required></div>
           <div class="field"><label>Date *</label><input type="date" name="recordDate" value="${new Date().toISOString().slice(0,10)}" required></div>
         </div>
         <div class="field"><label>Notes</label><input name="notes"></div>
@@ -219,8 +228,10 @@ async function renderFinance(content) {
       onMount: (body, close) => body.querySelector('#f').addEventListener('submit', async (e) => {
         e.preventDefault();
         const payload = Object.fromEntries(new FormData(e.target).entries());
-        await api('/finance', { method: 'POST', body: payload });
-        toast('Record added', 'success'); close(); load();
+        try {
+          await api('/finance', { method: 'POST', body: payload });
+          toast('Record added', 'success'); close(); load();
+        } catch (err) { toast(err.message, 'error'); }
       })
     });
   });
